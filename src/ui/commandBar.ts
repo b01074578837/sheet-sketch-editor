@@ -6,7 +6,7 @@
  */
 
 import { COMMAND_HELP_LINES } from '../core/commandParser';
-import type { DesktopAIBridge } from '../core/desktopBridge';
+import type { AIKeyController } from '../core/desktopBridge';
 
 export type CommandMode = 'local' | 'ai';
 
@@ -16,7 +16,7 @@ export interface CommandBarCallbacks {
 }
 
 export interface CommandBarOptions {
-  desktopAI?: DesktopAIBridge;
+  aiKeyController?: AIKeyController;
 }
 
 export interface CommandBarHandle {
@@ -36,7 +36,7 @@ export function createCommandBar(
   callbacks: CommandBarCallbacks,
   options?: CommandBarOptions,
 ): CommandBarHandle {
-  const desktopAI = options?.desktopAI;
+  const aiKeyController = options?.aiKeyController;
   mount.innerHTML = '';
 
   const inner = document.createElement('div');
@@ -78,8 +78,8 @@ export function createCommandBar(
   aiModeBtn.type = 'button';
   aiModeBtn.className = 'cmd-mode-btn';
   aiModeBtn.setAttribute('aria-pressed', 'false');
-  aiModeBtn.title = desktopAI
-    ? 'Gemini AI (내 API 키, Windows 보안 저장소 암호화)'
+  aiModeBtn.title = aiKeyController
+    ? `Gemini AI (BYOK — ${aiKeyController.storageLabel})`
     : 'Gemini AI 프록시(/api/gemini-patch) — 서버에서 JSON Patch 변환';
   aiModeBtn.textContent = 'AI';
 
@@ -90,8 +90,8 @@ export function createCommandBar(
     if (next === 'ai') {
       input.placeholder =
         'AI 자연어 지시 (예: 1마디에 C장조 아르페지오 넣고 코드 C 붙여줘  ·  F키로 바꾸고 BPM 92)';
-      statusReadout.textContent = desktopAI
-        ? 'AI 모드(BYOK) — 등록된 내 Gemini API 키(OS 암호화 저장)로 변환하고 192틱 검증 후 반영합니다.'
+      statusReadout.textContent = aiKeyController
+        ? `AI 모드(BYOK) — 등록된 내 Gemini API 키(${aiKeyController.storageLabel})로 변환하고 192틱 검증 후 반영합니다.`
         : 'AI 모드 — 자연어 지시를 서버 프록시(/api/gemini-patch)로 변환하고 192틱 검증 후 반영합니다.';
       statusReadout.dataset.tone = 'normal';
     } else {
@@ -144,7 +144,7 @@ export function createCommandBar(
   let keyBtn: HTMLButtonElement | null = null;
   let keyPop: HTMLDivElement | null = null;
 
-  if (desktopAI) {
+  if (aiKeyController) {
     keyBtn = document.createElement('button');
     keyBtn.id = 'ai-key-trigger';
     keyBtn.type = 'button';
@@ -153,7 +153,7 @@ export function createCommandBar(
     keyBtn.setAttribute('aria-haspopup', 'dialog');
     keyBtn.setAttribute('aria-expanded', 'false');
     keyBtn.setAttribute('popovertarget', AI_KEY_POPOVER_ID);
-    keyBtn.title = '내 Gemini API 키 설정 (Windows 암호화 저장)';
+    keyBtn.title = `내 Gemini API 키 설정 (${aiKeyController.storageLabel})`;
     keyBtn.textContent = '키';
     promptRow.append(modeGroup, keyBtn, promptPrefix, input, runBtn, helpBtn);
   } else {
@@ -162,7 +162,7 @@ export function createCommandBar(
   inner.append(statusRow, promptRow);
   mount.appendChild(inner);
 
-  if (desktopAI && keyBtn) {
+  if (aiKeyController && keyBtn) {
     keyPop = document.createElement('div');
     keyPop.id = AI_KEY_POPOVER_ID;
     keyPop.setAttribute('popover', 'auto');
@@ -181,7 +181,7 @@ export function createCommandBar(
     const keyLabel = document.createElement('label');
     keyLabel.htmlFor = 'ai-key-input';
     keyLabel.className = 'ai-key-label';
-    keyLabel.textContent = 'Gemini API 키 (Windows DPAPI 암호화 저장)';
+    keyLabel.textContent = `Gemini API 키 (${aiKeyController.storageLabel})`;
 
     const keyInput = document.createElement('input');
     keyInput.id = 'ai-key-input';
@@ -232,13 +232,16 @@ export function createCommandBar(
 
     const feedback = document.createElement('p');
     feedback.className = 'cmd-help-note';
-    feedback.textContent = '키는 외부 서버가 아닌 이 PC의 OS 보안 저장소에만 암호화 보관됩니다.';
+    feedback.textContent =
+      aiKeyController.kind === 'browser-local'
+        ? '키는 개발자 서버가 아닌 이 기기 브라우저에만 저장됩니다. 공용 PC/태블릿에서는 사용 후 삭제하세요.'
+        : `키는 외부 중계 서버가 아닌 이 기기의 ${aiKeyController.storageLabel}에만 보관됩니다.`;
 
     const applyStatusUI = (st: { hasKey: boolean; model: string; encryptionAvailable: boolean }): void => {
       keyBtn!.dataset.configured = st.hasKey ? 'true' : 'false';
       statusLine.dataset.configured = st.hasKey ? 'true' : 'false';
       statusLine.textContent = !st.encryptionAvailable
-        ? 'OS 암호화 저장소 사용 불가'
+        ? '보안 저장소 사용 불가'
         : st.hasKey
           ? `저장됨 (${st.model})`
           : '키 미등록 — AI 사용 전에 키를 입력하세요.';
@@ -249,7 +252,7 @@ export function createCommandBar(
     };
 
     const refreshStatus = (): void => {
-      void desktopAI.getKeyStatus().then(applyStatusUI).catch(() => {
+      void aiKeyController.getKeyStatus().then(applyStatusUI).catch(() => {
         statusLine.textContent = '키 상태를 불러오지 못했습니다.';
       });
     };
@@ -257,7 +260,7 @@ export function createCommandBar(
     saveBtn.addEventListener('click', () => {
       saveBtn.disabled = true;
       const enteredKey = keyInput.value.trim();
-      void desktopAI
+      void aiKeyController
         .saveConfig({
           ...(enteredKey ? { apiKey: enteredKey } : {}),
           model: modelSelect.value,
@@ -267,7 +270,7 @@ export function createCommandBar(
           if (res.ok) {
             keyInput.value = '';
             feedback.textContent = enteredKey
-              ? 'API 키와 모델 설정을 암호화하여 저장했습니다.'
+              ? 'API 키와 모델 설정을 저장했습니다.'
               : '모델 설정을 저장했습니다.';
             statusReadout.textContent = feedback.textContent;
             statusReadout.dataset.tone = 'normal';
@@ -281,7 +284,7 @@ export function createCommandBar(
     });
 
     clearBtn.addEventListener('click', () => {
-      void desktopAI.clearApiKey().then((res) => {
+      void aiKeyController.clearApiKey().then((res) => {
         applyStatusUI(res.status);
         keyInput.value = '';
         feedback.textContent = res.ok ? '저장된 API 키를 삭제했습니다.' : (res.error ?? '삭제 실패');
@@ -289,7 +292,7 @@ export function createCommandBar(
     });
 
     getKeyLink.addEventListener('click', () => {
-      void desktopAI.openExternal(AI_KEY_HELP_URL);
+      void aiKeyController.openExternal(AI_KEY_HELP_URL);
     });
 
     const triggerEl = keyBtn;

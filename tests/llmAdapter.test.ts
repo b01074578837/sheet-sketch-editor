@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   STUB_DISABLED_MESSAGE,
   createAutoLLMAdapter,
+  createClientBYOKLLMAdapter,
   createDesktopBYOKLLMAdapter,
   createDisabledLLMAdapter,
   createProxyLLMAdapter,
@@ -10,7 +11,8 @@ import {
   summarizeScoreForLLM,
   validateAndApplyLLMPatch,
 } from '../src/core/llmAdapter';
-import type { DesktopAIBridge } from '../src/core/desktopBridge';
+import type { AIKeyController, DesktopAIBridge } from '../src/core/desktopBridge';
+import { sanitizeClientModelName } from '../src/core/clientByok';
 import { createEmptyScore } from '../src/core/schema';
 import { validateScore } from '../src/core/validator';
 
@@ -335,5 +337,37 @@ describe('LLM adapter stub, Gemini proxy adapter, and JSON Patch validator', () 
     const emptyRes = await byokAdapter.generatePatch('   ', score);
     expect(emptyRes.error).toBeTruthy();
     expect(mockBridge.generatePatch).toHaveBeenCalledTimes(1);
+
+    // Client BYOK controller wrapper (Capacitor Android / iPad·iPhone PWA)
+    const mockController: AIKeyController = {
+      kind: 'capacitor-keystore',
+      storageLabel: 'Android 보안 저장소(Keystore) 암호화',
+      getKeyStatus: async () => ({
+        hasKey: true,
+        model: 'gemini-3.5-flash-lite',
+        encryptionAvailable: true,
+      }),
+      saveConfig: async () => ({
+        ok: true,
+        status: { hasKey: true, model: 'gemini-3.5-flash-lite', encryptionAvailable: true },
+      }),
+      clearApiKey: async () => ({
+        ok: true,
+        status: { hasKey: false, model: 'gemini-3.5-flash-lite', encryptionAvailable: true },
+      }),
+      generatePatch: vi.fn().mockResolvedValue({
+        operation: 'update_meta',
+        meta: { bpm: 104 },
+        measures: [],
+        error: null,
+      }),
+      openExternal: async () => true,
+    };
+    const clientAdapter = createClientBYOKLLMAdapter(mockController);
+    expect(clientAdapter.id).toBe('gemini-capacitor-keystore');
+    const cRes = await clientAdapter.generatePatch('BPM 104', score);
+    expect(cRes.meta?.bpm).toBe(104);
+    expect(sanitizeClientModelName('../evil')).toBe('gemini-3.5-flash-lite');
+    expect(sanitizeClientModelName('gemini-3.1-flash-lite')).toBe('gemini-3.1-flash-lite');
   });
 });

@@ -7,7 +7,9 @@
  */
 
 import './styles.css';
+import { Capacitor } from '@capacitor/core';
 import { type PlaybackCursor, ScoreAudioPlayer } from './audio/player';
+import { createClientBYOKController } from './core/clientByok';
 import { applyCommandsToScore, createLocalCommandParser } from './core/commandParser';
 import {
   type MappedPointTarget,
@@ -20,9 +22,10 @@ import {
   yToPitch,
 } from './core/coordMap';
 import { HistoryStack } from './core/history';
-import { getDesktopBridge } from './core/desktopBridge';
+import { getDesktopBridge, wrapElectronBridgeAsController } from './core/desktopBridge';
 import {
-  createAutoLLMAdapter,
+  createClientBYOKLLMAdapter,
+  createDesktopBYOKLLMAdapter,
   validateAndApplyLLMPatch,
 } from './core/llmAdapter';
 import {
@@ -89,7 +92,11 @@ import {
 } from './core/validator';
 import { renderOverlay } from './render/overlay';
 import { buildPrintSystems, clearPrintSystems } from './render/printView';
-import { SCORE_PAGE_WIDTH, renderScoreSvg } from './render/scoreRenderer';
+import {
+  SCORE_COMPACT_PAGE_WIDTH,
+  SCORE_PAGE_WIDTH,
+  renderScoreSvg,
+} from './render/scoreRenderer';
 import { type CommandMode, createCommandBar } from './ui/commandBar';
 import { createFilePopover } from './ui/filePopover';
 import { InlineFloatingEditor } from './ui/inlineEditor';
@@ -101,6 +108,30 @@ const DRAG_THRESHOLD_PX = 6;
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 1.5;
 const AUTOSAVE_DEBOUNCE_MS = 400;
+const UI_PREFS_KEY = 'sheet-sketch-editor:ui-prefs:v1';
+
+function loadInitialMeasuresPerLine(): 2 | 4 {
+  try {
+    const raw = window.localStorage.getItem(UI_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { measuresPerLine?: unknown };
+      if (parsed.measuresPerLine === 2 || parsed.measuresPerLine === 4) {
+        return parsed.measuresPerLine;
+      }
+    }
+  } catch {
+    // 저장소 접근 불가 시 화면 폭 기준 기본값 사용
+  }
+  return typeof window !== 'undefined' && window.innerWidth <= 640 ? 2 : 4;
+}
+
+function saveMeasuresPerLinePref(value: 2 | 4): void {
+  try {
+    window.localStorage.setItem(UI_PREFS_KEY, JSON.stringify({ measuresPerLine: value }));
+  } catch {
+    // 무시
+  }
+}
 
 interface ToolState {
   duration: InputDuration;
@@ -187,8 +218,13 @@ function init(): void {
   const validationBanner = mustGetEl<HTMLDivElement>('validation-banner');
 
   const desktopBridge = getDesktopBridge();
+  const aiKeyController = desktopBridge
+    ? wrapElectronBridgeAsController(desktopBridge)
+    : createClientBYOKController();
   const localParser = createLocalCommandParser();
-  const llmAdapter = createAutoLLMAdapter();
+  const llmAdapter = desktopBridge
+    ? createDesktopBYOKLLMAdapter(desktopBridge)
+    : createClientBYOKLLMAdapter(aiKeyController);
 
   // 초기 localStorage 로드 (손상 데이터는 덮어쓰지 않고 콘솔 경고 + 화면 알림 + 빈 악보 폴백)
   const initialLoad = loadScoreFromStorage();
@@ -234,6 +270,7 @@ function init(): void {
   let dragState: DragState | null = null;
   let playingCursor: PlaybackCursor | null = null;
   let zoom = 1;
+  let measuresPerLine: 2 | 4 = loadInitialMeasuresPerLine();
   let autosaveTimer: number | null = null;
 
   const tool: ToolState = {
@@ -288,7 +325,7 @@ function init(): void {
         const applied = validateAndApplyLLMPatch(history.current, patch);
         if (!applied.ok) {
           setStatus(applied.message, 'error');
-          if (desktopBridge && applied.message.includes('등록되지 않았습니다')) {
+          if (applied.message.includes('등록되지 않았습니다')) {
             commandBar.openKeyDialog();
           }
           return false;
@@ -329,7 +366,7 @@ function init(): void {
       renderAll();
       return true;
     },
-  }, { desktopAI: desktopBridge });
+  }, { aiKeyController });
 
   const setStatus = (message: string, tone: 'normal' | 'error' = 'normal'): void => {
     commandBar.setStatus(message, tone);
@@ -484,9 +521,22 @@ function init(): void {
 
   const applyZoom = (nextZoom: number): void => {
     zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoom * 100) / 100));
-    sheetPaper.style.inlineSize = `${Math.round(SCORE_PAGE_WIDTH * zoom)}px`;
+    const baseWidth = measuresPerLine === 2 ? SCORE_COMPACT_PAGE_WIDTH : SCORE_PAGE_WIDTH;
+    sheetPaper.style.inlineSize = `${Math.round(baseWidth * zoom)}px`;
     toolbar.update(getToolbarState());
     syncOverlay();
+  };
+
+  const handleToggleMeasuresPerLine = (): void => {
+    measuresPerLine = measuresPerLine === 4 ? 2 : 4;
+    saveMeasuresPerLinePref(measuresPerLine);
+    setStatus(
+      measuresPerLine === 2
+        ? '1줄 2마디 보기로 전환했습니다 (스마트폰 권장 · A4 인쇄는 4마디 유지).'
+        : '1줄 4마디 보기로 전환했습니다 (태블릿/PC 기본).',
+    );
+    renderAll();
+    applyZoom(zoom);
   };
 
   const getToolbarState = () => {
@@ -513,6 +563,7 @@ function init(): void {
       canUndo: history.canUndo,
       canRedo: history.canRedo,
       zoom,
+      measuresPerLine,
       measureCount: score.measures.length,
     };
   };
@@ -554,6 +605,7 @@ function init(): void {
       slurPendingStartId,
       activeMeasureIndex,
       showLyrics,
+      measuresPerLine,
       dimmedEventId: dragState && dragState.moved ? dragState.eventId : null,
     });
 
@@ -984,6 +1036,7 @@ function init(): void {
     onDeleteSelected: handleDeleteSelected,
     onZoomChange: (delta: number) => applyZoom(zoom + delta),
     onZoomReset: () => applyZoom(1),
+    onToggleMeasuresPerLine: handleToggleMeasuresPerLine,
   });
 
   // 파일 팝오버 (새 악보 / JSON 내보내기 / JSON 불러오기 / A4 인쇄)
@@ -1573,8 +1626,31 @@ function init(): void {
   });
 
   renderAll();
+  applyZoom(zoom);
   if (startupNotice) {
     setStatus(startupNotice.message, startupNotice.tone);
+  }
+
+  // PWA Service Worker 등록 (웹/iPad/iPhone HTTPS 환경 전용; Electron/Capacitor 제외)
+  let isNativeApp = false;
+  try {
+    isNativeApp = Capacitor.isNativePlatform();
+  } catch {
+    isNativeApp = false;
+  }
+  if (
+    !desktopBridge &&
+    !isNativeApp &&
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' ||
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1')
+  ) {
+    window.addEventListener('load', () => {
+      void navigator.serviceWorker.register('./sw.js').catch(() => {
+        // 오프라인 캐시 등록 실패는 편집 기능을 중단시키지 않는다.
+      });
+    });
   }
 }
 

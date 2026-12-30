@@ -49,6 +49,7 @@ import {
 import { findNextEvent, isTieContinuation } from '../core/validator';
 
 export const SCORE_PAGE_WIDTH = 940;
+export const SCORE_COMPACT_PAGE_WIDTH = 560;
 const PAGE_MARGIN_X = 34;
 const BASE_TOP_PADDING = 66;
 const BASE_BOTTOM_PADDING = 54;
@@ -74,6 +75,8 @@ export interface RenderOptions {
   dimmedEventId?: string | null;
   activeMeasureIndex?: number | null;
   showLyrics?: boolean;
+  /** 화면 표시용 한 줄 마디 수 (기본 4, 스마트폰 2 선택 가능). A4 인쇄는 항상 4 고정. */
+  measuresPerLine?: 2 | 4;
 }
 
 interface RenderedNoteRef {
@@ -125,9 +128,10 @@ function getRowColumnWidths(
   score: Score,
   rowIndex: number,
   totalRowWidth: number,
+  perLine: number,
 ): number[] {
-  const rowStart = rowIndex * MEASURES_PER_LINE;
-  const extras = Array.from({ length: MEASURES_PER_LINE }, (_, col) => {
+  const rowStart = rowIndex * perLine;
+  const extras = Array.from({ length: perLine }, (_, col) => {
     const mIdx = rowStart + col;
     const measure = score.measures[mIdx];
     if (!measure) return 0;
@@ -147,7 +151,7 @@ function getRowColumnWidths(
       if (measure.timeSignature && !isSameTimeSignature(effTs, prevTs)) extra += INLINE_TIME_EXTRA;
     }
 
-    if (col === MEASURES_PER_LINE - 1 && mIdx + 1 < score.measures.length) {
+    if (col === perLine - 1 && mIdx + 1 < score.measures.length) {
       const nextM = score.measures[mIdx + 1];
       if (nextM?.keySignature && getEffectiveKeySignature(score, mIdx + 1) !== effKey) {
         extra += 26;
@@ -164,7 +168,7 @@ function getRowColumnWidths(
   });
 
   const totalExtra = extras.reduce((sum, v) => sum + v, 0);
-  const baseWidth = Math.max(80, (totalRowWidth - totalExtra) / MEASURES_PER_LINE);
+  const baseWidth = Math.max(80, (totalRowWidth - totalExtra) / perLine);
   return extras.map((extra) => baseWidth + extra);
 }
 
@@ -185,6 +189,7 @@ function applyMeasureModifiers(
   measure: Measure,
   measureIndex: number,
   colIndex: number,
+  perLine: number,
 ): { effTs: TimeSignature; effKey: string } {
   const prevKey = measureIndex > 0 ? getEffectiveKeySignature(score, measureIndex - 1) : score.keySignature;
   const effKey = getEffectiveKeySignature(score, measureIndex);
@@ -210,7 +215,7 @@ function applyMeasureModifiers(
     }
   }
 
-  if (colIndex === MEASURES_PER_LINE - 1 && measureIndex + 1 < score.measures.length) {
+  if (colIndex === perLine - 1 && measureIndex + 1 < score.measures.length) {
     const nextMeasure = score.measures[measureIndex + 1];
     const nextKey = getEffectiveKeySignature(score, measureIndex + 1);
     const nextTs = getEffectiveTimeSignature(score, measureIndex + 1);
@@ -246,13 +251,17 @@ interface RowVerticalPlan {
   hasRepOrVolta: boolean;
 }
 
-function planRows(score: Score, showLyrics: boolean): { plans: RowVerticalPlan[]; totalHeight: number } {
-  const rowCount = Math.max(1, Math.ceil(score.measures.length / MEASURES_PER_LINE));
+function planRows(
+  score: Score,
+  showLyrics: boolean,
+  perLine: number,
+): { plans: RowVerticalPlan[]; totalHeight: number } {
+  const rowCount = Math.max(1, Math.ceil(score.measures.length / perLine));
   const plans: RowVerticalPlan[] = [];
   let cursorY = 0;
 
   for (let r = 0; r < rowCount; r++) {
-    const slice = score.measures.slice(r * MEASURES_PER_LINE, (r + 1) * MEASURES_PER_LINE);
+    const slice = score.measures.slice(r * perLine, (r + 1) * perLine);
     const hasChords = slice.some((m) => m.chords.length > 0);
     const hasSection = slice.some((m) => Boolean(m.section));
     const hasRepOrVolta = slice.some(
@@ -280,8 +289,9 @@ export function renderScoreSvg(
   container.innerHTML = '';
 
   const showLyrics = Boolean(options.showLyrics);
-  const { plans: rowPlans, totalHeight: height } = planRows(score, showLyrics);
-  const width = SCORE_PAGE_WIDTH;
+  const perLine = options.measuresPerLine ?? MEASURES_PER_LINE;
+  const { plans: rowPlans, totalHeight: height } = planRows(score, showLyrics, perLine);
+  const width = perLine === 2 ? SCORE_COMPACT_PAGE_WIDTH : SCORE_PAGE_WIDTH;
   const rowTotalWidth = width - PAGE_MARGIN_X * 2;
   const hasPickup = Boolean(score.pickupTicks && score.pickupTicks > 0);
 
@@ -306,9 +316,9 @@ export function renderScoreSvg(
 
   for (let i = 0; i < score.measures.length; i++) {
     const measure = score.measures[i]!;
-    const rowIndex = Math.floor(i / MEASURES_PER_LINE);
-    const colIndex = i % MEASURES_PER_LINE;
-    const widths = getRowColumnWidths(score, rowIndex, rowTotalWidth);
+    const rowIndex = Math.floor(i / perLine);
+    const colIndex = i % perLine;
+    const widths = getRowColumnWidths(score, rowIndex, rowTotalWidth, perLine);
     const rowPlan = rowPlans[rowIndex]!;
 
     let x = PAGE_MARGIN_X;
@@ -322,7 +332,7 @@ export function renderScoreSvg(
       spacingBetweenLinesPx: STAFF_LINE_SPACING,
     });
 
-    const { effTs } = applyMeasureModifiers(stave, score, measure, i, colIndex);
+    const { effTs } = applyMeasureModifiers(stave, score, measure, i, colIndex, perLine);
     stave.setContext(context).draw();
 
     const topLineY = stave.getYForLine(0);

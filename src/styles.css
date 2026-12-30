@@ -337,6 +337,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.tb-perline-btn {
+  min-inline-size: 3.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (hover: hover) {
   .tb-btn:not([aria-disabled='true']):not([aria-pressed='true']):hover,
   .tb-select:hover,

@@ -22,6 +22,7 @@ export function buildPrintSystems(
     activeMeasureIndex: null,
     dimmedEventId: null,
     showLyrics,
+    measuresPerLine: 4,
   });
 
   const sourceSvg = scratch.querySelector('svg');

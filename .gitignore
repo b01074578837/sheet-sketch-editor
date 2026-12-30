@@ -6,4 +6,5 @@ dist/
 .netlify/
 release/
 *.exe
+*.apk
 *.log

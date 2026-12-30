@@ -35,6 +35,7 @@ export interface ToolbarState {
   canUndo: boolean;
   canRedo: boolean;
   zoom: number;
+  measuresPerLine: 2 | 4;
   measureCount: number;
 }
 
@@ -58,6 +59,7 @@ export interface ToolbarCallbacks {
   onDeleteSelected: () => void;
   onZoomChange: (delta: number) => void;
   onZoomReset: () => void;
+  onToggleMeasuresPerLine: () => void;
 }
 
 export const MEASURE_TRIGGER_ID = 'measure-menu-trigger';
@@ -475,6 +477,16 @@ export function createToolbar(mount: HTMLElement, callbacks: ToolbarCallbacks): 
   zoomInBtn.addEventListener('click', () => callbacks.onZoomChange(0.25));
   zoomGroup.appendChild(zoomInBtn);
 
+  const perLineBtn = document.createElement('button');
+  perLineBtn.type = 'button';
+  perLineBtn.className = 'tb-btn tb-perline-btn';
+  perLineBtn.setAttribute('aria-label', '한 줄 마디 수 전환 (2마디/4마디)');
+  perLineBtn.setAttribute('aria-pressed', 'false');
+  perLineBtn.title = '화면 표시용 한 줄 마디 수 전환 (스마트폰: 2마디, 태블릿/PC: 4마디 · A4 인쇄는 항상 4마디)';
+  perLineBtn.textContent = '4마디';
+  perLineBtn.addEventListener('click', () => callbacks.onToggleMeasuresPerLine());
+  zoomGroup.appendChild(perLineBtn);
+
   bar.appendChild(zoomGroup);
 
   mount.innerHTML = '';
@@ -525,6 +537,8 @@ export function createToolbar(mount: HTMLElement, callbacks: ToolbarCallbacks): 
     measureMenuBtn.textContent = `${state.activeMeasureLabel} ▾`;
 
     zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
+    perLineBtn.textContent = `${state.measuresPerLine}마디`;
+    perLineBtn.setAttribute('aria-pressed', String(state.measuresPerLine === 2));
   };
 
   return { update, element: bar };

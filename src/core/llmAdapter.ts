@@ -33,7 +33,12 @@ import {
   type CommandApplyResult,
   type ScoreCommandParser,
 } from './commandParser';
-import { type DesktopAIBridge, getDesktopBridge } from './desktopBridge';
+import {
+  type AIKeyController,
+  type DesktopAIBridge,
+  getDesktopBridge,
+} from './desktopBridge';
+import { createClientBYOKController } from './clientByok';
 import {
   type EventDraft,
   addMeasures,
@@ -359,14 +364,55 @@ export function createDesktopBYOKLLMAdapter(bridge: DesktopAIBridge): LLMPatchAd
 }
 
 /**
+ * Android(Capacitor Keystore) / iPad·iPhone·웹 PWA 통합 BYOK 어댑터.
+ */
+export function createClientBYOKLLMAdapter(controller: AIKeyController): LLMPatchAdapter {
+  return {
+    id: `gemini-${controller.kind}`,
+    enabled: true,
+    async generatePatch(prompt: string, score: Score): Promise<LLMPatchPayload> {
+      const trimmed = prompt.trim();
+      if (!trimmed) {
+        return {
+          operation: 'update_meta',
+          measures: [],
+          error: 'AI에게 전달할 지시를 입력하세요.',
+        };
+      }
+      try {
+        const res = await controller.generatePatch(trimmed, summarizeScoreForLLM(score));
+        if (!isPlainObject(res)) {
+          return {
+            operation: 'update_meta',
+            measures: [],
+            error: 'AI가 올바른 JSON Patch 객체를 반환하지 않았습니다.',
+          };
+        }
+        return res as unknown as LLMPatchPayload;
+      } catch {
+        return {
+          operation: 'update_meta',
+          measures: [],
+          error: 'AI 호출 중 오류가 발생했습니다.',
+        };
+      }
+    },
+  };
+}
+
+/**
  * 실행 환경 자동 감지 어댑터:
- * - Electron 데스크톱 앱: BYOK 어댑터 (사용자 키, OS 암호화 저장)
- * - 웹 / Netlify 배포: 서버 프록시 어댑터 (/api/gemini-patch)
+ * - Electron 데스크톱 앱: BYOK 어댑터 (Windows DPAPI 암호화 저장)
+ * - Android Capacitor / iPad·iPhone·웹 PWA: 클라이언트 BYOK 어댑터 (Keystore / 브라우저 로컬)
+ * - 비브라우저(Node 테스트 등): 서버 프록시 어댑터 (/api/gemini-patch)
  */
 export function createAutoLLMAdapter(endpoint?: string): LLMPatchAdapter {
   const bridge = getDesktopBridge();
   if (bridge) {
     return createDesktopBYOKLLMAdapter(bridge);
+  }
+  if (typeof window !== 'undefined') {
+    return createClientBYOKLLMAdapter(createClientBYOKController());
   }
   return createProxyLLMAdapter(endpoint);
 }
