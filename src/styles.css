@@ -648,6 +648,7 @@ body {
 }
 
 .ai-key-popover {
+  position-area: block-start span-inline-end;
   inline-size: min(380px, calc(100vw - 16px));
 }
 

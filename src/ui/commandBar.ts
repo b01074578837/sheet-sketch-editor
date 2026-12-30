@@ -413,7 +413,9 @@ export function createCommandBar(
         })
         .finally(() => {
           setPendingState(false);
-          input.focus();
+          if (!keyPop?.matches(':popover-open')) {
+            input.focus();
+          }
         });
       return;
     }
@@ -476,9 +478,16 @@ export function createCommandBar(
       input.focus();
     },
     openKeyDialog: () => {
-      if (keyPop && typeof keyPop.showPopover === 'function') {
+      if (!keyPop || typeof keyPop.showPopover !== 'function') return;
+      try {
+        (keyPop as HTMLDivElement & { showPopover: (opts?: { source?: Element }) => void }).showPopover(
+          keyBtn ? { source: keyBtn } : undefined,
+        );
+      } catch {
         keyPop.showPopover();
       }
+      const keyInputEl = keyPop.querySelector<HTMLInputElement>('#ai-key-input');
+      keyInputEl?.focus();
     },
   };
 }
