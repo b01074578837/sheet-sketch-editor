@@ -1,0 +1,29 @@
+{
+  "name": "sheet-sketch-editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "description": "Lightweight 5-line lead-sheet & melody sketch editor",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.functions.json --noEmit",
+    "desktop:dev": "vite build && electron .",
+    "desktop:build": "vite build && electron-builder --win"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0",
+    "vexflow": "^5.12.0"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^7.1.1",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

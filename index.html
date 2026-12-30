@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>오선악보 스케치 에디터 | Lead-Sheet Sketch</title>
+    <meta
+      name="description"
+      content="모드리스 클릭 입력, 드래그 음높이 이동, 붙임줄·이음줄, 자유 박자표, 192틱 정수 박자 검증을 지원하는 경량 5선 오선악보 스케치 에디터"
+    />
+    <meta property="og:title" content="오선악보 스케치 에디터" />
+    <meta
+      property="og:description"
+      content="코드와 멜로디 아이디어를 빠르게 스케치하는 웹 기반 5선 오선악보 에디터"
+    />
+    <meta property="og:type" content="website" />
+    <!-- Canonical URL placeholder: set production URL before deployment -->
+    <link rel="canonical" href="https://example.invalid/" />
+    <!-- Analytics / Ads placeholder: keep commented until configured -->
+    <!-- <script defer src="..."></script> -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "오선악보 스케치 에디터",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web Browser",
+        "description": "192틱 정수 스키마와 VexFlow SVG 렌더링 기반의 경량 5선 오선악보 스케치 에디터"
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#score-stage">악보 편집 영역으로 건너뛰기</a>
+
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <h1 class="brand-title">오선악보 스케치</h1>
+          <span class="phase-badge">Phase 3</span>
+          <span class="save-status" id="save-status" data-state="saved" aria-live="polite">저장됨</span>
+        </div>
+        <div id="toolbar-mount"></div>
+      </div>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <div class="paper-scroller" id="paper-scroller" tabindex="0" role="region" aria-label="오선악보 캔버스">
+        <article class="sheet-paper" id="sheet-paper" aria-label="악보 용지">
+          <div class="sheet-meta-header">
+            <input
+              type="text"
+              class="sheet-title-input"
+              id="sheet-title-input"
+              value="새 악보 스케치"
+              maxlength="80"
+              aria-label="악보 곡제목"
+              placeholder="곡제목 입력"
+              title="클릭하여 곡제목 수정"
+            />
+            <p class="sheet-subtitle" id="sheet-subtitle">C · 4/4 · ♩ = 120</p>
+          </div>
+          <div class="score-stage" id="score-stage" tabindex="-1">
+            <div class="vexflow-layer" id="vexflow-layer" aria-hidden="true"></div>
+            <svg
+              class="score-overlay"
+              id="score-overlay"
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+            ></svg>
+          </div>
+          <div class="print-systems-layer" id="print-systems-layer" aria-hidden="true"></div>
+          <div class="validation-banner" id="validation-banner" hidden></div>
+        </article>
+      </div>
+    </main>
+
+    <footer class="bottom-bar" id="bottom-bar" aria-label="로컬 명령 입력 및 편집 상태"></footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
