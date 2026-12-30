@@ -20,7 +20,7 @@
 
 - **Windows PC (`.exe`)**: [Releases](../../releases)에서 `Portable` / `Setup` `.exe` 실행 → **Windows DPAPI(Electron `safeStorage`)** 암호화 저장
 - **Android / Galaxy Tab (`.apk`)**: GitHub Actions([Build Android APK](../../actions/workflows/build-android-apk.yml))로 자동 빌드되는 `.apk` 설치 → **Android 보안 저장소(Keystore)** 암호화 저장 (`최초 1회 알 수 없는 앱 설치 허용`)
-- **iPad / iPhone / 웹 (PWA)**: HTTPS 웹 배포 주소(예: Netlify)에 Safari/Chrome으로 접속 → `공유 → 홈 화면에 추가` → 이 기기 브라우저 `localStorage`에 키 보관 (공용 기기에서는 사용 후 삭제 권장)
+- **iPad / iPhone / 웹 (PWA)**: [https://sheet-sketch-editor.netlify.app](https://sheet-sketch-editor.netlify.app)에 Safari/Chrome으로 접속 → `공유 → 홈 화면에 추가` → 이 기기 브라우저 `localStorage`에 키 보관 (공용 기기에서는 사용 후 삭제 권장)
 
 > `.env`, `node_modules/`, `dist/`, `release/`, `*.exe`, `*.apk`는 제외되어 있습니다. 절대 본인 API 키를 커밋하지 마세요.
 
